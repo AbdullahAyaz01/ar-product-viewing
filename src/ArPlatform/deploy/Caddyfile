@@ -1,0 +1,14 @@
+{
+  email {$CADDY_EMAIL}
+}
+
+{$PUBLIC_HOSTNAME} {
+  encode gzip
+
+  # increase limits for uploads
+  request_body {
+    max_size 50MB
+  }
+
+  reverse_proxy api:8080
+}

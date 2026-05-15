@@ -1,0 +1,17 @@
+.vs/
+**/bin/
+**/obj/
+*.user
+*.csproj.user
+*.suo
+*.tmp
+*.log
+Docker/data/
+
+# deployment secrets
+.env
+deploy/.env
+
+# caddy data (if you ever bind-mount these)
+**/caddy_data/
+**/caddy_config/

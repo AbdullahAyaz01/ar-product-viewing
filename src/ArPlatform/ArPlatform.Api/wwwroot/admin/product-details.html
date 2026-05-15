@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin - Product Details</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:900px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    .menu{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .menu a,.menu button{padding:10px 12px;border-radius:12px;border:1px solid #ddd;background:#fff;cursor:pointer;text-decoration:none;color:#111827;font-size:14px}
+    .menu a.active{border-color:#111827;font-weight:700}
+    .box{border:1px solid #eee;border-radius:16px;padding:16px;margin:16px 0}
+    .kv{display:grid;grid-template-columns:160px 1fr;gap:8px 12px;font-size:14px}
+    code{background:#f3f4f6;padding:2px 6px;border-radius:8px}
+    img{max-width:100%;border-radius:12px}
+    button.ghost{background:#e5e7eb;color:#111827;border:0;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Admin</h1>
+
+    <div class="menu" id="menu" style="display:none">
+      <a href="/admin/merchants.html">Merchants</a>
+      <a href="/admin/create-merchant.html">Create Merchant</a>
+      <a href="/admin/products.html" class="active">Products</a>
+      <button class="ghost" id="logoutBtn" type="button">Logout</button>
+    </div>
+
+    <div class="box">
+      <h2 id="title">Loading...</h2>
+      <div id="info" class="kv"></div>
+      <div id="thumbWrap" style="margin-top:12px;display:none">
+        <h3>Thumbnail</h3>
+        <img id="thumb" />
+      </div>
+    </div>
+  </div>
+
+<script src="/admin/_shell.js"></script>
+<script>
+  document.getElementById('logoutBtn').onclick = adminLogout;
+
+  function esc(s){ return String(s ?? ''); }
+
+  (async () => {
+    const ok = await ensureAdmin();
+    if(!ok) return;
+    document.getElementById('menu').style.display = 'flex';
+
+    const id = new URLSearchParams(location.search).get('id');
+    if(!id) return;
+
+    const p = await apiJson('/api/admin/products/' + id);
+    document.getElementById('title').textContent = p.title;
+
+    const info = document.getElementById('info');
+    info.innerHTML = `
+      <div><b>ID</b></div><div><code>${esc(p.id)}</code></div>
+      <div><b>Merchant</b></div><div>${esc(p.merchant.username)} (active: ${p.merchant.isActive ? 'yes':'no'})</div>
+      <div><b>Price</b></div><div>${esc(p.price)} ${esc(p.currency)}</div>
+      <div><b>Created</b></div><div>${new Date(p.createdAt).toLocaleString()}</div>
+      <div><b>Description</b></div><div>${esc(p.description || '')}</div>
+      <div><b>GLB</b></div><div>${p.asset?.glbUrl ? `<code>${esc(p.asset.glbUrl)}</code>` : '-'}</div>
+      <div><b>USDZ</b></div><div>${p.asset?.usdzUrl ? `<code>${esc(p.asset.usdzUrl)}</code>` : '-'}</div>
+      <div><b>Scale</b></div><div>${p.asset?.scale ?? '-'}</div>
+    `;
+
+    if(p.imageUrl){
+      document.getElementById('thumbWrap').style.display = 'block';
+      document.getElementById('thumb').src = new URL(p.imageUrl, location.origin).href;
+    }
+
+  })().catch(err => {
+    document.getElementById('title').textContent = String(err);
+  });
+</script>
+</body>
+</html>

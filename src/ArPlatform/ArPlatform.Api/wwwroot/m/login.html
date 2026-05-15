@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Merchant Login</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:560px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    label{display:block;margin-top:12px;font-weight:600}
+    input,button{width:100%;padding:10px;margin-top:6px;border-radius:12px;border:1px solid #ddd;box-sizing:border-box}
+    button{cursor:pointer;background:#2563eb;color:#fff;border:0;margin-top:14px}
+    .ok{color:#0a7a2f;font-weight:700}
+    .bad{color:#b00020;font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Merchant Login</h1>
+
+    <label>Username</label>
+    <input id="u" placeholder="merchant username" />
+
+    <label>Password</label>
+    <input id="p" type="password" placeholder="password" />
+
+    <button id="btn" type="button">Login</button>
+    <p id="status"></p>
+  </div>
+
+<script>
+  const statusEl = document.getElementById('status');
+  function setStatus(msg, ok=true){ statusEl.className = ok ? 'ok':'bad'; statusEl.textContent = msg; }
+
+  document.getElementById('btn').onclick = async () => {
+    try{
+      setStatus('Logging in...');
+      const res = await fetch('/api/merchant/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value })
+      });
+      const txt = await res.text();
+      if(!res.ok) throw new Error(txt);
+      window.location.href = '/m/products.html';
+    } catch(e){
+      setStatus(String(e), false);
+    }
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Merchant - Product Details</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:900px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    .menu{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .menu a,.menu button{padding:10px 12px;border-radius:12px;border:1px solid #ddd;background:#fff;cursor:pointer;text-decoration:none;color:#111827;font-size:14px}
+    .menu a.active{border-color:#2563eb;font-weight:700}
+    .box{border:1px solid #eee;border-radius:16px;padding:16px;margin:16px 0}
+    label{display:block;margin-top:12px;font-weight:600}
+    input,textarea,button{width:100%;padding:10px;margin-top:6px;border-radius:12px;border:1px solid #ddd;box-sizing:border-box}
+    button{cursor:pointer;background:#2563eb;color:#fff;border:0}
+    button.secondary{background:#111827}
+    button.danger{background:#b00020}
+    button.ghost{background:#e5e7eb;color:#111827}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .row>*{flex:1}
+    .ok{color:#0a7a2f;font-weight:700}
+    .bad{color:#b00020;font-weight:700}
+    pre{background:#0b1220;color:#d6e7ff;padding:12px;border-radius:12px;overflow:auto}
+    img{max-width:100%;border-radius:12px;display:none}
+    a{color:#2563eb;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Merchant</h1>
+
+    <div class="menu" id="menu" style="display:none">
+      <a href="/m/products.html">Add Product</a>
+      <a href="/m/list.html" class="active">View Products</a>
+      <button class="ghost" id="logoutBtn" type="button">Logout</button>
+    </div>
+
+    <div class="box">
+      <h2 id="h">Loading...</h2>
+
+      <label>Title</label>
+      <input id="title" />
+
+      <div class="row">
+        <div>
+          <label>Price</label>
+          <input id="price" type="number" step="0.01" />
+        </div>
+        <div>
+          <label>Currency</label>
+          <input id="currency" />
+        </div>
+      </div>
+
+      <label>Description</label>
+      <textarea id="desc" rows="3"></textarea>
+
+      <label>Image URL</label>
+      <input id="imageUrl" placeholder="/images/... (optional)" />
+      <img id="thumb" />
+
+      <hr style="margin:16px 0;border:none;border-top:1px solid #eee" />
+
+      <h3>Asset</h3>
+      <label>GLB URL</label>
+      <input id="glbUrl" />
+      <label>USDZ URL</label>
+      <input id="usdzUrl" />
+      <label>Scale</label>
+      <input id="scale" type="number" step="0.0001" />
+
+      <div class="row" style="margin-top:12px">
+        <button id="saveBtn" type="button">Save</button>
+        <button class="secondary" id="openCustomerBtn" type="button">Open Customer Page</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="openQrBtn" type="button">Open QR</button>
+        <button class="danger" id="delBtn" type="button">Delete</button>
+      </div>
+
+      <p id="status"></p>
+      <pre id="debug"></pre>
+      <p class="muted"><a href="/m/list.html">Back to list</a></p>
+    </div>
+  </div>
+
+<script src="/m/_shell.js"></script>
+<script>
+  const statusEl = document.getElementById('status');
+  const debugEl = document.getElementById('debug');
+  const thumb = document.getElementById('thumb');
+
+  function setStatus(msg, ok=true){ statusEl.className = ok ? 'ok':'bad'; statusEl.textContent = msg; }
+  function setDebug(obj){ debugEl.textContent = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2); }
+
+  const id = new URLSearchParams(location.search).get('id');
+
+  function setThumb(url){
+    if(!url){ thumb.style.display='none'; return; }
+    thumb.src = new URL(url, location.origin).href;
+    thumb.style.display='block';
+  }
+
+  async function load(){
+    const p = await (await fetch('/api/merchant/products/' + id)).json();
+    document.getElementById('h').textContent = p.title;
+    document.getElementById('title').value = p.title || '';
+    document.getElementById('price').value = p.price ?? 0;
+    document.getElementById('currency').value = p.currency || 'PKR';
+    document.getElementById('desc').value = p.description || '';
+    document.getElementById('imageUrl').value = p.imageUrl || '';
+    setThumb(p.imageUrl);
+
+    document.getElementById('glbUrl').value = p.asset?.glbUrl || '';
+    document.getElementById('usdzUrl').value = p.asset?.usdzUrl || '';
+    document.getElementById('scale').value = p.asset?.scale ?? '';
+
+    setDebug(p);
+  }
+
+  async function save(){
+    setStatus('Saving...');
+    const body = {
+      title: document.getElementById('title').value,
+      price: Number(document.getElementById('price').value || 0),
+      currency: document.getElementById('currency').value,
+      description: document.getElementById('desc').value,
+      imageUrl: document.getElementById('imageUrl').value,
+      imageUrlSet: true,
+      asset: {
+        glbUrl: document.getElementById('glbUrl').value,
+        usdzUrl: document.getElementById('usdzUrl').value,
+        usdzUrlSet: true,
+        scale: (document.getElementById('scale').value ? Number(document.getElementById('scale').value) : null),
+        scaleSet: true
+      }
+    };
+
+    const res = await fetch('/api/merchant/products/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify(body)
+    });
+    const txt = await res.text();
+    if(!res.ok) throw new Error(txt);
+    setStatus('Saved');
+    await load();
+  }
+
+  async function del(){
+    setStatus('Deleting...');
+    const res = await fetch('/api/merchant/products/' + id, { method:'DELETE' });
+    const txt = await res.text();
+    if(!res.ok) throw new Error(txt);
+    window.location.href = '/m/list.html';
+  }
+
+  document.getElementById('logoutBtn').onclick = merchantLogout;
+  document.getElementById('saveBtn').onclick = () => save().catch(e=>{setStatus(String(e), false); setDebug(String(e));});
+  document.getElementById('delBtn').onclick = () => del().catch(e=>{setStatus(String(e), false); setDebug(String(e));});
+  document.getElementById('openCustomerBtn').onclick = () => window.open('/p/index.html?id=' + id, '_blank');
+  document.getElementById('openQrBtn').onclick = () => window.open('/api/products/' + id + '/qr', '_blank');
+
+  (async () => {
+    const ok = await merchantPing();
+    if(!ok) return;
+    document.getElementById('menu').style.display = 'flex';
+    await load();
+  })().catch(e=>{ setStatus(String(e), false); setDebug(String(e)); });
+</script>
+</body>
+</html>

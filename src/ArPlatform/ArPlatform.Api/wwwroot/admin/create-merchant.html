@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin - Create Merchant</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:720px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    .menu{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .menu a,.menu button{padding:10px 12px;border-radius:12px;border:1px solid #ddd;background:#fff;cursor:pointer;text-decoration:none;color:#111827;font-size:14px}
+    .menu a.active{border-color:#111827;font-weight:700}
+    .box{border:1px solid #eee;border-radius:16px;padding:16px;margin:16px 0}
+    label{display:block;margin-top:12px;font-weight:600}
+    input,button{width:100%;padding:10px;margin-top:6px;border-radius:12px;border:1px solid #ddd;box-sizing:border-box}
+    button.primary{background:#111827;color:#fff;border:0;cursor:pointer;margin-top:14px}
+    button.ghost{background:#e5e7eb;color:#111827;border:0;cursor:pointer}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .row>*{flex:1}
+    .ok{color:#0a7a2f;font-weight:700}
+    .bad{color:#b00020;font-weight:700}
+    pre{background:#0b1220;color:#d6e7ff;padding:12px;border-radius:12px;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Admin</h1>
+
+    <div class="menu" id="menu" style="display:none">
+      <a href="/admin/merchants.html">Merchants</a>
+      <a href="/admin/create-merchant.html" class="active">Create Merchant</a>
+      <a href="/admin/products.html">Products</a>
+      <button class="ghost" id="logoutBtn" type="button">Logout</button>
+    </div>
+
+    <div class="box">
+      <h2>Create Merchant</h2>
+
+      <div class="row">
+        <div>
+          <label>Username</label>
+          <input id="u" placeholder="merchant1" />
+        </div>
+        <div>
+          <label>Password</label>
+          <input id="p" type="password" placeholder="min 6 chars" />
+        </div>
+      </div>
+
+      <label style="margin-top:12px">
+        <input id="active" type="checkbox" checked style="width:auto;margin-right:8px" /> Active
+      </label>
+
+      <button class="primary" id="createBtn" type="button">Create</button>
+      <p id="status"></p>
+      <pre id="out">(nothing yet)</pre>
+    </div>
+  </div>
+
+<script src="/admin/_shell.js"></script>
+<script>
+  const statusEl = document.getElementById('status');
+  const outEl = document.getElementById('out');
+
+  function setStatus(msg, ok=true){ statusEl.className = ok ? 'ok':'bad'; statusEl.textContent = msg; }
+
+  document.getElementById('logoutBtn').onclick = adminLogout;
+
+  document.getElementById('createBtn').onclick = async () => {
+    try{
+      setStatus('Creating...');
+      const body = {
+        username: document.getElementById('u').value,
+        password: document.getElementById('p').value,
+        isActive: document.getElementById('active').checked
+      };
+
+      const data = await apiJson('/api/admin/merchants', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(body)
+      });
+
+      outEl.textContent = JSON.stringify(data, null, 2);
+      setStatus('Created', true);
+    } catch(e){
+      outEl.textContent = String(e);
+      setStatus(String(e), false);
+    }
+  };
+
+  (async () => {
+    const ok = await ensureAdmin();
+    if(!ok) return;
+    document.getElementById('menu').style.display = 'flex';
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Merchant - Create Product</title>
+    <style>
+        body { font-family: Arial,sans-serif; margin: 24px; background: #f6f7fb }
+        .card { max-width: 900px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.07) }
+        .menu { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 }
+        .menu a,.menu button{ padding:10px 12px; border-radius:12px; border:1px solid #ddd; background:#fff; cursor:pointer; text-decoration:none; color:#111827; font-size:14px }
+        .menu a.active{ border-color:#2563eb; font-weight:700 }
+        .box { border: 1px solid #eee; border-radius: 16px; padding: 16px; margin: 16px 0 }
+        label { display: block; margin-top: 12px; font-weight: 600 }
+        input, textarea, button { width: 100%; padding: 10px; margin-top: 6px; border-radius: 12px; border: 1px solid #ddd; box-sizing: border-box }
+        button { cursor: pointer; background: #2563eb; color: #fff; border: 0 }
+        button.secondary { background: #111827 }
+        button.ghost { background: #e5e7eb; color: #111827 }
+        .row { display: flex; gap: 12px; flex-wrap: wrap }
+        .row > * { flex: 1 }
+        pre { background: #0b1220; color: #d6e7ff; padding: 12px; border-radius: 12px; overflow: auto }
+        .ok { color: #0a7a2f; font-weight: 700 }
+        .bad { color: #b00020; font-weight: 700 }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Merchant</h1>
+
+        <div class="menu" id="menu" style="display:none">
+            <a href="/m/products.html" class="active">Add Product</a>
+            <a href="/m/list.html">View Products</a>
+            <button class="ghost" id="logoutBtn" type="button">Logout</button>
+        </div>
+
+        <div class="box">
+            <h2>Create Product</h2>
+
+            <label>Title</label>
+            <input id="title" placeholder="Demo Burger" value="Demo Burger" />
+
+            <div class="row">
+                <div>
+                    <label>Price</label>
+                    <input id="price" type="number" step="0.01" placeholder="650" value="650" />
+                </div>
+                <div>
+                    <label>Currency</label>
+                    <input id="currency" placeholder="PKR" value="PKR" />
+                </div>
+            </div>
+
+            <label>Description</label>
+            <textarea id="desc" rows="3" placeholder="AR demo product">AR demo product</textarea>
+
+            <label>Thumbnail Image (optional)</label>
+            <input id="imgFile" type="file" accept=".png,.jpg,.jpeg,.webp" />
+            <button class="ghost" id="uploadImgBtn" type="button">Upload Image</button>
+            <input id="imageUrl" placeholder="/images/xxxx.jpg (auto filled)" />
+
+            <hr style="margin:16px 0;border:none;border-top:1px solid #eee" />
+
+            <label>GLB file (required)</label>
+            <input id="glbFile" type="file" accept=".glb" />
+            <button class="ghost" id="uploadGlbBtn" type="button">Upload GLB</button>
+            <input id="glbUrl" placeholder="/models/xxxx.glb (auto filled)" />
+
+            <label>USDZ file (optional, for iPhone)</label>
+            <input id="usdzFile" type="file" accept=".usdz" />
+            <button class="ghost" id="uploadUsdzBtn" type="button">Upload USDZ</button>
+            <input id="usdzUrl" placeholder="/models/xxxx.usdz (auto filled)" />
+
+            <label>AR Scale (optional)</label>
+            <input id="scale" type="number" step="0.0001" placeholder="0.01 (use if model is too large in AR)" />
+
+            <hr style="margin:16px 0;border:none;border-top:1px solid #eee" />
+
+            <button id="createBtn" type="button">Create Product</button>
+            <button class="secondary" id="attachBtn" type="button">Attach/Update Asset for Created Product</button>
+
+            <div class="row" style="margin-top:10px">
+                <button class="ghost" id="openCustomerBtn" type="button">Open Customer Page</button>
+                <button class="ghost" id="openQrBtn" type="button">Open QR</button>
+            </div>
+
+            <p id="status"></p>
+            <pre id="debug">(nothing yet)</pre>
+        </div>
+    </div>
+
+<script src="/m/_shell.js"></script>
+<script>
+    const statusEl = document.getElementById("status");
+    const debugEl = document.getElementById("debug");
+    let createdProductId = null;
+
+    function setStatus(msg, ok = true) {
+        statusEl.className = ok ? "ok" : "bad";
+        statusEl.textContent = msg;
+    }
+    function setDebug(obj) {
+        debugEl.textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+    }
+
+    async function uploadFile(endpoint, fileInputId, outUrlInputId) {
+        const inp = document.getElementById(fileInputId);
+        const file = inp.files?.[0];
+        if (!file) throw new Error("Select a file first.");
+
+        const fd = new FormData();
+        fd.append("file", file);
+
+        const res = await fetch(endpoint, { method: "POST", body: fd });
+        const txt = await res.text();
+        if (!res.ok) throw new Error(txt);
+
+        const data = JSON.parse(txt);
+        document.getElementById(outUrlInputId).value = data.url; // relative
+        return data;
+    }
+
+    document.getElementById('logoutBtn').onclick = merchantLogout;
+
+    document.getElementById("uploadImgBtn").onclick = async () => {
+        try {
+            setStatus("Uploading image...");
+            const data = await uploadFile("/api/upload/image", "imgFile", "imageUrl");
+            setStatus("Image uploaded: " + data.url);
+            setDebug(data);
+        } catch (e) {
+            setStatus("Image upload failed", false);
+            setDebug(String(e));
+        }
+    };
+
+    document.getElementById("uploadGlbBtn").onclick = async () => {
+        try {
+            setStatus("Uploading GLB...");
+            const data = await uploadFile("/api/upload/glb", "glbFile", "glbUrl");
+            setStatus("GLB uploaded: " + data.url);
+            // if suggestedScale returned, auto-fill scale input
+            if (data.suggestedScale) {
+                document.getElementById('scale').value = data.suggestedScale;
+            }
+            setDebug(data);
+        } catch (e) {
+            setStatus("GLB upload failed", false);
+            setDebug(String(e));
+        }
+    };
+
+    document.getElementById("uploadUsdzBtn").onclick = async () => {
+        try {
+            setStatus("Uploading USDZ...");
+            const data = await uploadFile("/api/upload/usdz", "usdzFile", "usdzUrl");
+            setStatus("USDZ uploaded: " + data.url);
+            setDebug(data);
+        } catch (e) {
+            setStatus("USDZ upload failed", false);
+            setDebug(String(e));
+        }
+    };
+
+    document.getElementById("createBtn").onclick = async () => {
+        try {
+            setStatus("Creating product...");
+            const body = {
+                title: document.getElementById("title").value,
+                price: Number(document.getElementById("price").value || 0),
+                currency: document.getElementById("currency").value || "PKR",
+                description: document.getElementById("desc").value,
+                imageUrl: document.getElementById("imageUrl").value || null
+            };
+
+            const res = await fetch("/api/products", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+
+            const txt = await res.text();
+            if (!res.ok) throw new Error(txt);
+
+            const product = JSON.parse(txt);
+            createdProductId = product.id;
+            setStatus("Created product: " + createdProductId);
+            setDebug(product);
+        } catch (e) {
+            setStatus("Create failed", false);
+            setDebug(String(e));
+        }
+    };
+
+    document.getElementById("attachBtn").onclick = async () => {
+        try {
+            if (!createdProductId) throw new Error("Create a product first.");
+
+            const glbUrl = document.getElementById("glbUrl").value;
+            if (!glbUrl) throw new Error("GLB URL is required. Upload GLB first.");
+
+            const scaleRaw = document.getElementById('scale').value;
+            const scale = scaleRaw ? Number(scaleRaw) : null;
+
+            setStatus("Attaching asset...");
+            const body = {
+                glbUrl: glbUrl,
+                usdzUrl: document.getElementById("usdzUrl").value || null,
+                scale: (scale && Number.isFinite(scale)) ? scale : null
+            };
+
+            const res = await fetch(`/api/products/${createdProductId}/asset`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body)
+            });
+
+            const txt = await res.text();
+            if (!res.ok) throw new Error(txt);
+
+            setStatus("Asset attached.");
+            setDebug({ ok: true, scale: body.scale });
+        } catch (e) {
+            setStatus("Attach failed", false);
+            setDebug(String(e));
+        }
+    };
+
+    document.getElementById("openCustomerBtn").onclick = () => {
+        if (!createdProductId) return setStatus("Create a product first.", false);
+        window.open(`/p/index.html?id=${createdProductId}`, "_blank");
+    };
+
+    document.getElementById("openQrBtn").onclick = () => {
+        if (!createdProductId) return setStatus("Create a product first.", false);
+        window.open(`/api/products/${createdProductId}/qr`, "_blank");
+    };
+
+    (async () => {
+        const ok = await merchantPing();
+        if(!ok) return;
+        document.getElementById('menu').style.display = 'flex';
+    })();
+</script>
+</body>
+</html>

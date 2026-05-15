@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: arplatform-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-arplatform}
+      POSTGRES_USER: ${POSTGRES_USER:-arplatform}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: ArPlatform.Api/Dockerfile
+    container_name: arplatform-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__pg: Host=postgres;Port=5432;Database=${POSTGRES_DB:-arplatform};Username=${POSTGRES_USER:-arplatform};Password=${POSTGRES_PASSWORD:-change_me}
+      PublicBaseUrl: ${PUBLIC_BASE_URL}
+      Admin__Username: ${ADMIN_USERNAME}
+      Admin__Password: ${ADMIN_PASSWORD}
+      Admin__CookieSecret: ${ADMIN_COOKIE_SECRET}
+    depends_on:
+      - postgres
+    volumes:
+      - uploads_models:/app/wwwroot/models
+      - uploads_images:/app/wwwroot/images
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    container_name: arplatform-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads_models:
+  uploads_images:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Admin - Merchants</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:980px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    .menu{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .menu a,.menu button{padding:10px 12px;border-radius:12px;border:1px solid #ddd;background:#fff;cursor:pointer;text-decoration:none;color:#111827;font-size:14px}
+    .menu a.active{border-color:#111827;font-weight:700}
+    .box{border:1px solid #eee;border-radius:16px;padding:16px;margin:16px 0}
+    input,button{padding:10px;border-radius:12px;border:1px solid #ddd;box-sizing:border-box}
+    button{cursor:pointer}
+    button.primary{background:#111827;color:#fff;border:0}
+    button.ghost{background:#e5e7eb;color:#111827;border:0}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{border-bottom:1px solid #eee;padding:10px;text-align:left;font-size:14px}
+    .ok{color:#0a7a2f;font-weight:700}
+    .bad{color:#b00020;font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Admin</h1>
+
+    <div class="menu" id="menu" style="display:none">
+      <a href="/admin/merchants.html" class="active">Merchants</a>
+      <a href="/admin/create-merchant.html">Create Merchant</a>
+      <a href="/admin/products.html">Products</a>
+      <button class="ghost" id="logoutBtn" type="button">Logout</button>
+    </div>
+
+    <div class="box">
+      <h2>Merchants</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <input id="q" placeholder="Search username..." style="flex:1;min-width:220px" />
+        <button class="ghost" id="refreshBtn" type="button">Refresh</button>
+      </div>
+      <p id="status"></p>
+
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr><th>Username</th><th>Status</th><th>Created</th><th>Action</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script src="/admin/_shell.js"></script>
+<script>
+  const statusEl = document.getElementById('status');
+  const rows = document.getElementById('rows');
+  const q = document.getElementById('q');
+
+  function setStatus(msg, ok=true){ statusEl.className = ok ? 'ok':'bad'; statusEl.textContent = msg; }
+
+  let all = [];
+
+  function render(){
+    const term = (q.value || '').trim().toLowerCase();
+    const list = !term ? all : all.filter(m => (m.username||'').toLowerCase().includes(term));
+
+    rows.innerHTML = '';
+    for(const m of list){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${m.username}</td>
+        <td>${m.isActive ? 'Active' : 'Inactive'}</td>
+        <td>${new Date(m.createdAt).toLocaleString()}</td>
+        <td><button class="ghost">${m.isActive ? 'Deactivate':'Activate'}</button></td>`;
+
+      tr.querySelector('button').onclick = async () => {
+        try{
+          await apiJson(`/api/admin/merchants/${m.id}/status`, {
+            method:'PATCH',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ isActive: !m.isActive })
+          });
+          await refresh();
+        } catch(e){ setStatus(String(e), false); }
+      };
+
+      rows.appendChild(tr);
+    }
+  }
+
+  async function refresh(){
+    try{
+      setStatus('Loading...');
+      all = await apiJson('/api/admin/merchants');
+      setStatus('');
+      render();
+    } catch(e){
+      setStatus(String(e), false);
+    }
+  }
+
+  document.getElementById('logoutBtn').onclick = adminLogout;
+  document.getElementById('refreshBtn').onclick = refresh;
+  q.oninput = render;
+
+  (async () => {
+    const ok = await ensureAdmin();
+    if(!ok) return;
+    document.getElementById('menu').style.display = 'flex';
+    await refresh();
+  })();
+</script>
+</body>
+</html>

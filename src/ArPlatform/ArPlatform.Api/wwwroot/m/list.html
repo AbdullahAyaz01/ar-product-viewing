@@ -1,0 +1,170 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Merchant - Products</title>
+  <style>
+    body{font-family:Arial,sans-serif;margin:24px;background:#f6f7fb}
+    .card{max-width:1100px;margin:0 auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.07)}
+    .menu{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    .menu a,.menu button{padding:10px 12px;border-radius:12px;border:1px solid #ddd;background:#fff;cursor:pointer;text-decoration:none;color:#111827;font-size:14px}
+    .menu a.active{border-color:#2563eb;font-weight:700}
+    .box{border:1px solid #eee;border-radius:16px;padding:16px;margin:16px 0}
+    input,button{padding:10px;border-radius:12px;border:1px solid #ddd;box-sizing:border-box}
+    button{cursor:pointer}
+    button.primary{background:#2563eb;color:#fff;border:0}
+    button.danger{background:#b00020;color:#fff;border:0}
+    button.ghost{background:#e5e7eb;color:#111827;border:0}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{border-bottom:1px solid #eee;padding:10px;text-align:left;font-size:14px}
+    .ok{color:#0a7a2f;font-weight:700}
+    .bad{color:#b00020;font-weight:700}
+    a{color:#2563eb;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Merchant</h1>
+
+    <div class="menu" id="menu" style="display:none">
+      <a href="/m/products.html">Add Product</a>
+      <a href="/m/list.html" class="active">View Products</a>
+      <button class="ghost" id="logoutBtn" type="button">Logout</button>
+    </div>
+
+    <div class="box">
+      <h2>Products</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <input id="q" placeholder="Search title..." style="flex:1;min-width:220px" />
+        <button class="ghost" id="refreshBtn" type="button">Refresh</button>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+        <button class="danger" id="delBtn" type="button">Delete Selected</button>
+        <button class="primary" id="pdfBtn" type="button">Download QR PDF (Selected)</button>
+      </div>
+
+      <p id="status"></p>
+
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:40px"><input id="all" type="checkbox" /></th>
+              <th>Title</th>
+              <th>Price</th>
+              <th>Created</th>
+              <th>QR</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script src="/m/_shell.js"></script>
+<script>
+  const statusEl = document.getElementById('status');
+  const rows = document.getElementById('rows');
+  const q = document.getElementById('q');
+  const allCb = document.getElementById('all');
+
+  function setStatus(msg, ok=true){ statusEl.className = ok ? 'ok':'bad'; statusEl.textContent = msg; }
+
+  let all = [];
+
+  function selectedIds(){
+    const ids = [];
+    document.querySelectorAll('input[data-id]:checked').forEach(cb => ids.push(cb.getAttribute('data-id')));
+    return ids;
+  }
+
+  function render(){
+    const term = (q.value || '').trim().toLowerCase();
+    const list = !term ? all : all.filter(p => (p.title||'').toLowerCase().includes(term));
+
+    rows.innerHTML = '';
+    for(const p of list){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input type="checkbox" data-id="${p.id}" /></td>
+        <td><a href="/m/product.html?id=${p.id}">${p.title}</a></td>
+        <td>${p.price} ${p.currency}</td>
+        <td>${new Date(p.createdAt).toLocaleString()}</td>
+        <td><a href="/api/products/${p.id}/qr" target="_blank">Open</a></td>
+      `;
+      rows.appendChild(tr);
+    }
+  }
+
+  async function refresh(){
+    try{
+      setStatus('Loading...');
+      all = await (await fetch('/api/merchant/products')).json();
+      setStatus('');
+      render();
+    } catch(e){ setStatus(String(e), false); }
+  }
+
+  document.getElementById('logoutBtn').onclick = merchantLogout;
+  document.getElementById('refreshBtn').onclick = refresh;
+  q.oninput = render;
+
+  allCb.onchange = () => {
+    const on = allCb.checked;
+    document.querySelectorAll('input[data-id]').forEach(cb => cb.checked = on);
+  };
+
+  document.getElementById('delBtn').onclick = async () => {
+    try{
+      const ids = selectedIds();
+      if(ids.length === 0) return setStatus('Select at least 1 product.', false);
+      setStatus('Deleting...');
+      const res = await fetch('/api/merchant/products/bulk-delete', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ ids })
+      });
+      const txt = await res.text();
+      if(!res.ok) throw new Error(txt);
+      await refresh();
+      setStatus('Deleted');
+    } catch(e){ setStatus(String(e), false); }
+  };
+
+  document.getElementById('pdfBtn').onclick = async () => {
+    try{
+      const ids = selectedIds();
+      if(ids.length === 0) return setStatus('Select at least 1 product.', false);
+      setStatus('Generating PDF...');
+
+      const res = await fetch('/api/merchant/products/bulk-qr-pdf', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ ids })
+      });
+      if(!res.ok) throw new Error(await res.text());
+
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'qrcodes.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      setStatus('Downloaded');
+    } catch(e){ setStatus(String(e), false); }
+  };
+
+  (async () => {
+    const ok = await merchantPing();
+    if(!ok) return;
+    document.getElementById('menu').style.display = 'flex';
+    await refresh();
+  })();
+</script>
+</body>
+</html>

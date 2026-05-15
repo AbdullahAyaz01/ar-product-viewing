@@ -1,0 +1,156 @@
+﻿<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AR Product</title>
+
+    <!-- Load model-viewer ONCE -->
+    <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 24px;
+        }
+
+        .card {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .box {
+            border: 1px solid #eee;
+            border-radius: 16px;
+            padding: 16px;
+        }
+
+        .muted {
+            color: #666;
+        }
+
+        #err {
+            color: #b00020;
+            white-space: pre-wrap;
+            margin-top: 12px;
+        }
+
+        model-viewer {
+            width: 100%;
+            height: 520px;
+            background: #f7f7f7;
+            border-radius: 16px;
+        }
+
+        .btn {
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid #ddd;
+            cursor: pointer;
+            background: #fff;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h1 id="title">Loading...</h1>
+        <p id="desc" class="muted"></p>
+        <p id="price" class="muted"></p>
+
+        <img id="thumb"
+             alt="thumbnail"
+             style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;display:none;margin-bottom:12px;" />
+
+        <div class="box">
+            <model-viewer id="mv"
+                          ar
+                          ar-modes="scene-viewer webxr quick-look"
+                          ar-scale="auto"
+                          camera-controls
+                          auto-rotate
+                          shadow-intensity="1"
+                          src="">
+                <!-- Custom AR button (model-viewer handles AR launch) -->
+                <button slot="ar-button" id="arBtn" class="btn">View in AR</button>
+            </model-viewer>
+
+            <p id="hint" class="muted" style="margin-top:10px;"></p>
+            <p id="err"></p>
+        </div>
+    </div>
+
+    <script>
+        (async function init() {
+            const errEl = document.getElementById('err');
+            const hintEl = document.getElementById('hint');
+            const titleEl = document.getElementById('title');
+            const descEl = document.getElementById('desc');
+            const priceEl = document.getElementById('price');
+            const mv = document.getElementById('mv');
+            const arBtn = document.getElementById('arBtn');
+
+            try {
+                const id = new URLSearchParams(window.location.search).get('id');
+                if (!id) throw new Error("Missing id. Use /p/index.html?id=<GUID>");
+
+                const res = await fetch(`/api/products/${id}`);
+                if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
+
+                const product = await res.json();
+
+                const thumb = document.getElementById("thumb");
+                if (product.imageUrl) {
+                    thumb.src = new URL(product.imageUrl, window.location.origin).href;
+                    thumb.style.display = "block";
+                } else {
+                    thumb.style.display = "none";
+                }
+
+                titleEl.textContent = product.title ?? "Untitled";
+                descEl.textContent = product.description ?? "";
+                priceEl.textContent = `${product.price ?? ""} ${product.currency ?? ""}`.trim();
+
+                if (!product.asset || !product.asset.glbUrl) {
+                    throw new Error("No GLB assigned. Add asset to this product first.");
+                }
+
+                // Apply scale if provided (helps AR size). This overrides the AR runtime auto scale.
+                if (product.asset.scale) {
+                    const s = Number(product.asset.scale);
+                    if (Number.isFinite(s) && s > 0) {
+                        mv.setAttribute('scale', `${s} ${s} ${s}`);
+                    }
+                }
+
+                const glbUrl = new URL(product.asset.glbUrl, window.location.origin).href;
+                mv.src = glbUrl;
+
+                if (product.asset.usdzUrl) {
+                    mv.setAttribute("ios-src", new URL(product.asset.usdzUrl, window.location.origin).href);
+                }
+
+                mv.addEventListener('load', () => {
+                    hintEl.textContent = mv.canActivateAR
+                        ? "Tip: Tap “View in AR” to place it on a surface."
+                        : "3D preview loaded. AR may require a supported phone/browser (Android Scene Viewer / iOS Quick Look).";
+                });
+
+                mv.addEventListener('error', () => {
+                    errEl.textContent = `3D model failed to load.\nTried: ${mv.src}\nCheck that the URL opens directly in the browser.`;
+                });
+
+                const updateArBtn = () => { arBtn.style.display = mv.canActivateAR ? "inline-block" : "none"; };
+                updateArBtn();
+                mv.addEventListener('ar-status', updateArBtn);
+
+            } catch (e) {
+                console.error(e);
+                errEl.textContent = String(e);
+                titleEl.textContent = "Failed to load";
+            }
+        })();
+    </script>
+</body>
+</html>
